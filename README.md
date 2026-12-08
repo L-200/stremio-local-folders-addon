@@ -1,50 +1,70 @@
-# stremio-local-addon
+# Stremio Local Folders Addon
 
-An add-on for stremio meant to be ran locally which indexes locally found torrent and video files
+Addon local para **Stremio Desktop** (Windows 11, Linux e macOS) que permite escolher **qualquer pasta do seu PC** (inclusive outros discos como `D:\Filmes`, `E:\Series`, etc.) para assistir filmes e séries locais com reconhecimento completo de legendas:
 
-It does a few things:
+- **Pastas personalizáveis:** escolha uma ou várias pastas pela página web `http://127.0.0.1:1222/configure` (com navegador visual de pastas e unidades de disco no Windows 11) ou via linha de comando (`--dir` / `MEDIA_DIRS`).
+- **Monitoramento em tempo real:** novos filmes e legendas baixados pelo seu cliente torrent (qBittorrent, Transmission, etc.) aparecem automaticamente na biblioteca sem precisar reiniciar o plugin.
+- **Legendas exatamente como no streaming por hash:**
+  1. **Legendas online (OpenSubtitles v3, SubDL, etc.):** filmes e séries reconhecidos são expostos nos catálogos `movie` e `series` com seu **IMDb ID (`tt...`)** real e com `behaviorHints` completos (`videoHash` no algoritmo OpenSubtitles de 64 bits, `videoSize` e `filename`).
+  2. **Legendas locais (`.srt`, `.vtt`, `.ass`, `.ssa`, `.sub`):** descobertas automaticamente na mesma pasta do vídeo e em subpastas como `Subs/`, `Subtitles/` e `Subs/<nome-do-video>/`, com detecção de idioma, conversão automática de Windows-1252/UTF-16 para UTF-8 (acentos em português intactos) e entrega tanto via `stream.subtitles` quanto via recurso `subtitles`.
+  3. **Legendas embutidas em `.mkv`/`.mp4`:** os vídeos são servidos via HTTP local com suporte completo a `Range` (`206 Partial Content`), `HEAD` e CORS, permitindo ao player do Stremio ler todas as faixas de áudio e legenda embutidas.
+- **Nenhum vídeo escondido:** arquivos que não forem reconhecidos automaticamente no IMDb continuam aparecendo no catálogo **Local Files** (e podem receber um IMDb ID manualmente em 1 clique na página `/configure`).
 
-* Scans the filesystem for video files (currently `mp4`, `mkv`, `avi` and others - depends on the implementation in `lib/findFiles`) and `torrent` files containing videos
-* Tries to recognize video files as entertainment content and associate them with an IMDB ID
-* Presents a `catalog` to Stremio containing all the found items, where IMDB-recognized video files are grouped by IMDB ID and torrents are grouped by BitTorrent infohash; non-recognized video files are omitted
-* Allows Stremio to open any BitTorrent infoHash using `/meta/bt:<infoHash>` request to this add-on
+---
 
-## Testing
+## Como usar no Windows 11 + Stremio Desktop
 
-``npm start``
+### 1. Pré-requisito
+Tenha o **Node.js 18 ou superior** instalado (recomendado Node.js LTS em [nodejs.org](https://nodejs.org/)).
 
-``npm test``
+### 2. Iniciar o plugin
+- **Jeito mais fácil (Windows 11):** dê um clique duplo em **`start-windows.bat`**. Ele instala as dependências na primeira execução, inicia o servidor local e abre a página de configuração no navegador automaticamente.
+- **Ou pelo terminal (PowerShell / CMD):**
+  ```powershell
+  npm install
+  npm start
+  ```
 
-## Data structure
+### 3. Escolher sua(s) pasta(s)
+Abra no navegador:
+```
+http://127.0.0.1:1222/configure
+```
+1. Clique em **Explorar pastas do PC** (ou cole o caminho diretamente, ex.: `D:\Filmes`) e selecione as pastas onde seus filmes, séries e legendas ficam salvos.
+2. Clique em **Instalar no Stremio** — ou abra o Stremio Desktop → **Addons** → **+ Add Addon** e cole:
+   ```
+   http://127.0.0.1:1222/manifest.json
+   ```
+3. Você só precisa instalar o addon **uma única vez**. Sempre que quiser trocar ou adicionar pastas, basta abrir `http://127.0.0.1:1222/configure` (ou clicar no ícone de engrenagem **Configurar** no addon dentro do Stremio).
 
-The data is kept in an set (dictionary) of entries (`filePath=>entry`). Each entry represents one file on the filesystem.
+### 4. Baixar e assistir filmes com legendas
+1. Baixe o torrent do filme (ex.: um filme em domínio público como *Night of the Living Dead (1968)*) na pasta configurada usando seu cliente torrent (qBittorrent, Transmission, etc.).
+2. Assim que o download terminar, o filme aparecerá automaticamente no Stremio em **Local Movies** (ou **Local Series**) e também ao pesquisar o nome do filme na barra de busca do Stremio.
+3. Clique na fonte **Local Folders** para assistir. No menu de legendas do player aparecerão:
+   - todas as legendas locais da pasta / `Subs/`,
+   - quaisquer legendas embutidas no arquivo `.mkv`,
+   - e todas as legendas online do **OpenSubtitles v3** (com match por `videoHash`, `videoSize`, `filename` e `IMDb ID`, igual ao streaming via hash).
 
-Each entry is defined by `{ itemId, name, files }`. When the entry represents a `filePath` of no interest (not an indexable video), we just save `{ files: [] }`. Entries may contain other extra properties such as the Bittorrent-specific `ih` and `sources`.
+> **Dica:** se algum filme raro não for associado ao IMDb automaticamente, clique em **Editar IMDb** na seção *Biblioteca Encontrada* em `/configure` e cole o código `tt...` do IMDb (ou coloque um arquivo `.nfo` com o link do IMDb na pasta do filme).
 
-The reason `files` is an array is that one file on the filesystem may contain multiple indexable videos (e.g. a `.torrent` file).
+---
 
-## itemId
+## Opções de Linha de Comando e Variáveis de Ambiente
 
-`itemId` is the stremio metadata ID this entry corresponds to.
+```bash
+node bin/addon.js --port 1222 --dir "D:\Filmes" --dir "E:\Series" --open
+```
 
-It may be formed in two ways:
+- `-p, --port <numero>` ou `PORT`: porta HTTP local (padrão: `1222`)
+- `-d, --dir <caminho>` ou `MEDIA_DIRS`: pasta(s) inicial(is) de mídia (no Windows, separe múltiplas pastas em `MEDIA_DIRS` com `;`; no Linux/macOS, com `:`)
+- `-c, --config <arquivo>` ou `CONFIG_PATH`: caminho do arquivo `config.json` (padrão: `./config.json`)
+- `--open`: abre `http://127.0.0.1:<porta>/configure` no navegador automaticamente
+- `--no-watch`: desativa o monitoramento contínuo com `fs.watch`
 
-`bt:<bittorrent info hash>`
+---
 
-`local:<IMDB ID>`
+## Testes
 
-In other words, to make a single Stremio `MetaItem` object, files are grouped either by the torrent they belong in, or by the IMDB ID they are indexed by. So this add-on will only display videos either indexed by IMDB ID or belonging in a torrent.
-
-## Storage
-
-The persistence layer is defined in `lib/storage`, and it keeps each entry as one line in the storage file. Entries may only be added to the storage file, and no entries may be removed.
-
-It allows referencing entries by file path (`.byFilePath`) or by item ID (`.byItemId`). There may be more than one entry per item ID.
-
-The in-memory structure is as follows
-
-`byFilePath`: `filePath=>entry`
-
-`byItemId`: `itemId=>(filePath=>entry)`
-
-Finally, we have the `storage.getAggrEntry` function, which gives us an aggregate entry for an `itemId`, by taking all entries for the given `itemId` and merging them by concatting `files` and taking the leftmost values of the other properties (`name`, `ih`, `sources`). Taking the leftmost values is OK for torrents since `itemId` implies grouping by torrent anyway (in other words all `ih` and `sources` values will be the same).
+```bash
+npm test
+```

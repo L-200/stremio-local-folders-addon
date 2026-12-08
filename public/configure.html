@@ -1,0 +1,878 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+	<meta charset="UTF-8" />
+	<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+	<title>Local Folders — Configurar Addon Stremio</title>
+	<style>
+		:root {
+			--bg: #0c0d16;
+			--surface: #151726;
+			--surface-2: #1d2035;
+			--border: #2a2e49;
+			--text: #eef0f8;
+			--muted: #9aa2c2;
+			--accent: #7b5bf5;
+			--accent-hover: #8f72ff;
+			--success: #22c55e;
+			--warning: #f59e0b;
+			--danger: #ef4444;
+			--radius: 12px;
+		}
+		* { box-sizing: border-box; }
+		body {
+			margin: 0;
+			font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, sans-serif;
+			background: radial-gradient(circle at top, #171934 0%, var(--bg) 55%);
+			color: var(--text);
+			min-height: 100vh;
+			line-height: 1.5;
+		}
+		.container {
+			max-width: 1020px;
+			margin: 0 auto;
+			padding: 28px 20px 64px;
+		}
+		header {
+			display: flex;
+			flex-wrap: wrap;
+			justify-content: space-between;
+			align-items: center;
+			gap: 16px;
+			margin-bottom: 24px;
+		}
+		.brand {
+			display: flex;
+			align-items: center;
+			gap: 14px;
+		}
+		.logo {
+			width: 46px;
+			height: 46px;
+			border-radius: 12px;
+			background: linear-gradient(135deg, #7b5bf5, #38bdf8);
+			display: grid;
+			place-items: center;
+			font-size: 22px;
+			box-shadow: 0 8px 24px rgba(123, 91, 245, 0.35);
+		}
+		h1 { margin: 0; font-size: 1.45rem; }
+		.subtitle { margin: 2px 0 0; color: var(--muted); font-size: 0.92rem; }
+		.status-bar {
+			display: flex;
+			align-items: center;
+			gap: 10px;
+			flex-wrap: wrap;
+		}
+		.pill {
+			display: inline-flex;
+			align-items: center;
+			gap: 7px;
+			padding: 6px 12px;
+			border-radius: 999px;
+			background: var(--surface);
+			border: 1px solid var(--border);
+			font-size: 0.85rem;
+			color: var(--muted);
+		}
+		.dot {
+			width: 8px;
+			height: 8px;
+			border-radius: 50%;
+			background: var(--success);
+			box-shadow: 0 0 8px var(--success);
+		}
+		.card {
+			background: rgba(21, 23, 38, 0.92);
+			border: 1px solid var(--border);
+			border-radius: var(--radius);
+			padding: 22px;
+			margin-bottom: 20px;
+			box-shadow: 0 10px 30px rgba(0, 0, 0, 0.28);
+		}
+		.card-header {
+			display: flex;
+			justify-content: space-between;
+			align-items: center;
+			flex-wrap: wrap;
+			gap: 12px;
+			margin-bottom: 14px;
+		}
+		h2 { margin: 0; font-size: 1.12rem; }
+		.hint { color: var(--muted); font-size: 0.88rem; margin: 4px 0 14px; }
+		.row { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
+		input[type="text"], input[type="number"], select {
+			background: var(--bg);
+			color: var(--text);
+			border: 1px solid var(--border);
+			border-radius: 8px;
+			padding: 10px 12px;
+			font-size: 0.93rem;
+			outline: none;
+		}
+		input[type="text"]:focus, input[type="number"]:focus, select:focus {
+			border-color: var(--accent);
+		}
+		.grow { flex: 1 1 260px; }
+		button, a.btn {
+			appearance: none;
+			border: 1px solid var(--border);
+			background: var(--surface-2);
+			color: var(--text);
+			border-radius: 8px;
+			padding: 10px 15px;
+			font-size: 0.9rem;
+			font-weight: 600;
+			cursor: pointer;
+			text-decoration: none;
+			display: inline-flex;
+			align-items: center;
+			gap: 8px;
+			transition: background 0.15s, border-color 0.15s, transform 0.08s;
+		}
+		button:hover, a.btn:hover { background: #262a45; border-color: #3d436b; }
+		button:active, a.btn:active { transform: translateY(1px); }
+		button:disabled { opacity: 0.55; cursor: not-allowed; }
+		.btn-primary {
+			background: var(--accent);
+			border-color: var(--accent);
+			color: #fff;
+		}
+		.btn-primary:hover { background: var(--accent-hover); border-color: var(--accent-hover); }
+		.btn-danger { color: #fecaca; border-color: rgba(239, 68, 68, 0.4); }
+		.btn-danger:hover { background: rgba(239, 68, 68, 0.18); border-color: var(--danger); }
+		.btn-sm { padding: 6px 10px; font-size: 0.82rem; }
+
+		.folder-list {
+			display: flex;
+			flex-direction: column;
+			gap: 10px;
+			margin-bottom: 16px;
+		}
+		.folder-item {
+			display: flex;
+			justify-content: space-between;
+			align-items: center;
+			gap: 12px;
+			flex-wrap: wrap;
+			background: var(--bg);
+			border: 1px solid var(--border);
+			border-radius: 10px;
+			padding: 12px 14px;
+		}
+		.folder-path {
+			font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+			font-size: 0.9rem;
+			word-break: break-all;
+		}
+		.badge {
+			display: inline-flex;
+			align-items: center;
+			gap: 5px;
+			padding: 3px 9px;
+			border-radius: 999px;
+			font-size: 0.76rem;
+			font-weight: 600;
+		}
+		.badge-ok { background: rgba(34, 197, 94, 0.15); color: #86efac; border: 1px solid rgba(34, 197, 94, 0.35); }
+		.badge-warn { background: rgba(245, 158, 11, 0.15); color: #fcd34d; border: 1px solid rgba(245, 158, 11, 0.35); }
+		.badge-err { background: rgba(239, 68, 68, 0.15); color: #fca5a5; border: 1px solid rgba(239, 68, 68, 0.35); }
+		.badge-info { background: rgba(123, 91, 245, 0.18); color: #c4b5fd; border: 1px solid rgba(123, 91, 245, 0.4); }
+
+		.settings-row {
+			display: flex;
+			flex-wrap: wrap;
+			gap: 20px;
+			align-items: center;
+			margin-top: 14px;
+			padding-top: 14px;
+			border-top: 1px solid var(--border);
+			font-size: 0.9rem;
+			color: var(--muted);
+		}
+		label.checkbox {
+			display: inline-flex;
+			align-items: center;
+			gap: 8px;
+			cursor: pointer;
+			color: var(--text);
+		}
+
+		.empty {
+			text-align: center;
+			padding: 26px 16px;
+			color: var(--muted);
+			border: 1px dashed var(--border);
+			border-radius: 10px;
+			background: rgba(12, 13, 22, 0.5);
+		}
+
+		.library-item {
+			background: var(--bg);
+			border: 1px solid var(--border);
+			border-radius: 10px;
+			padding: 14px;
+			margin-bottom: 10px;
+		}
+		.library-top {
+			display: flex;
+			justify-content: space-between;
+			align-items: flex-start;
+			gap: 12px;
+			flex-wrap: wrap;
+		}
+		.item-title { font-weight: 700; font-size: 1rem; }
+		.item-meta {
+			color: var(--muted);
+			font-size: 0.82rem;
+			margin-top: 4px;
+			font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+			word-break: break-all;
+		}
+		.badges-row {
+			display: flex;
+			flex-wrap: wrap;
+			gap: 7px;
+			margin-top: 10px;
+		}
+		.subs-list {
+			margin-top: 10px;
+			padding-top: 10px;
+			border-top: 1px solid rgba(42, 46, 73, 0.7);
+			display: flex;
+			flex-wrap: wrap;
+			gap: 6px;
+		}
+		.sub-chip {
+			font-size: 0.78rem;
+			padding: 4px 8px;
+			border-radius: 6px;
+			background: var(--surface-2);
+			border: 1px solid var(--border);
+			color: #d8ddf0;
+		}
+
+		/* Modal */
+		.modal-backdrop {
+			position: fixed;
+			inset: 0;
+			background: rgba(5, 6, 12, 0.78);
+			display: none;
+			align-items: center;
+			justify-content: center;
+			padding: 16px;
+			z-index: 50;
+		}
+		.modal-backdrop.open { display: flex; }
+		.modal {
+			width: 100%;
+			max-width: 680px;
+			max-height: 86vh;
+			display: flex;
+			flex-direction: column;
+			background: var(--surface);
+			border: 1px solid var(--border);
+			border-radius: var(--radius);
+			overflow: hidden;
+			box-shadow: 0 24px 60px rgba(0, 0, 0, 0.55);
+		}
+		.modal-header, .modal-footer {
+			padding: 16px 20px;
+			border-bottom: 1px solid var(--border);
+			display: flex;
+			justify-content: space-between;
+			align-items: center;
+			gap: 10px;
+			flex-wrap: wrap;
+		}
+		.modal-footer { border-bottom: none; border-top: 1px solid var(--border); }
+		.modal-body {
+			padding: 16px 20px;
+			overflow-y: auto;
+			flex: 1;
+		}
+		.shortcuts {
+			display: flex;
+			flex-wrap: wrap;
+			gap: 6px;
+			margin-bottom: 12px;
+		}
+		.browser-path {
+			display: flex;
+			align-items: center;
+			gap: 8px;
+			background: var(--bg);
+			border: 1px solid var(--border);
+			border-radius: 8px;
+			padding: 8px 12px;
+			margin-bottom: 12px;
+			font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+			font-size: 0.86rem;
+			word-break: break-all;
+		}
+		.dir-list {
+			display: flex;
+			flex-direction: column;
+			gap: 6px;
+		}
+		.dir-entry {
+			display: flex;
+			align-items: center;
+			gap: 10px;
+			width: 100%;
+			text-align: left;
+			background: var(--bg);
+			border: 1px solid var(--border);
+			padding: 10px 12px;
+			border-radius: 8px;
+			color: var(--text);
+			font-weight: 500;
+		}
+		.dir-entry:hover { background: var(--surface-2); border-color: var(--accent); }
+
+		.toast {
+			position: fixed;
+			right: 20px;
+			bottom: 20px;
+			background: var(--surface-2);
+			border: 1px solid var(--accent);
+			color: var(--text);
+			padding: 12px 16px;
+			border-radius: 10px;
+			box-shadow: 0 12px 32px rgba(0, 0, 0, 0.45);
+			opacity: 0;
+			transform: translateY(8px);
+			pointer-events: none;
+			transition: opacity 0.2s, transform 0.2s;
+			z-index: 100;
+			max-width: 380px;
+			font-size: 0.9rem;
+		}
+		.toast.show { opacity: 1; transform: translateY(0); }
+		.toast.error { border-color: var(--danger); }
+		.form-grid {
+			display: grid;
+			grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+			gap: 12px;
+			margin-top: 12px;
+		}
+		.field label {
+			display: block;
+			font-size: 0.82rem;
+			color: var(--muted);
+			margin-bottom: 5px;
+		}
+		.field input, .field select { width: 100%; }
+	</style>
+</head>
+<body>
+	<div class="container">
+		<header>
+			<div class="brand">
+				<div class="logo">🎬</div>
+				<div>
+					<h1>Local Folders — Stremio Addon</h1>
+					<p class="subtitle">Escolha qualquer pasta do seu PC para assistir filmes e séries com legendas locais e online (OpenSubtitles v3).</p>
+				</div>
+			</div>
+			<div class="status-bar">
+				<div class="pill"><span class="dot"></span><span id="statusText">Carregando...</span></div>
+				<button id="rescanBtn" onclick="triggerRescan()">🔄 Re-escanear agora</button>
+			</div>
+		</header>
+
+		<section class="card">
+			<div class="card-header">
+				<h2>1. Pastas de Filmes e Legendas</h2>
+				<button class="btn-primary" onclick="openBrowser()">📂 Explorar pastas do PC</button>
+			</div>
+			<p class="hint">
+				Adicione uma ou mais pastas onde seus filmes, séries e legendas (inclusive subpastas <code>Subs/</code>) ficam salvos. Novos downloads feitos pelo seu cliente torrent aparecem automaticamente.
+			</p>
+
+			<div id="folderList" class="folder-list"></div>
+
+			<div class="row">
+				<input id="manualFolderInput" class="grow" type="text" placeholder="Ou cole o caminho da pasta aqui (ex: D:\Filmes ou C:\Users\Lucas\Filmes)" />
+				<button class="btn-primary" onclick="addManualFolder()">➕ Adicionar pasta</button>
+			</div>
+
+			<div class="settings-row">
+				<label class="checkbox">
+					<input id="recursiveCheckbox" type="checkbox" checked onchange="saveSettings()" />
+					Escanear subpastas recursivamente
+				</label>
+				<div class="row">
+					<span>Verificação periódica (segundos):</span>
+					<input id="intervalInput" type="number" min="5" max="3600" value="60" style="width: 90px;" onchange="saveSettings()" />
+				</div>
+			</div>
+		</section>
+
+		<section class="card">
+			<div class="card-header">
+				<h2>2. Conectar ao Stremio Desktop</h2>
+			</div>
+			<p class="hint">
+				Instale o addon <strong>uma única vez</strong> no Stremio. Sempre que você adicionar ou trocar pastas acima, o Stremio passa a enxergar as mudanças automaticamente sem precisar reinstalar.
+			</p>
+			<div class="row">
+				<a id="installBtn" class="btn btn-primary" href="#">⚡ Instalar no Stremio</a>
+				<input id="manifestUrlInput" class="grow" type="text" readonly />
+				<button onclick="copyManifestUrl()">📋 Copiar URL</button>
+			</div>
+			<p class="hint" style="margin-top: 10px; margin-bottom: 0;">
+				Dica: no Stremio Desktop, você também pode ir em <strong>Addons → + Add Addon</strong> e colar a URL acima. Os filmes reconhecidos aparecerão em <strong>Local Movies</strong> / <strong>Local Series</strong> (com suporte completo ao OpenSubtitles v3) e também ao pesquisar o filme na barra do Stremio.
+			</p>
+		</section>
+
+		<section class="card">
+			<div class="card-header">
+				<h2>3. Biblioteca Encontrada &amp; Diagnóstico de Legendas</h2>
+				<input id="filterInput" type="text" placeholder="Filtrar arquivos..." oninput="renderLibrary()" style="min-width: 240px;" />
+			</div>
+			<p class="hint">
+				Verifique abaixo o <strong>IMDb ID</strong> (necessário para o OpenSubtitles v3 buscar legendas online como no streaming por hash), o <strong>OSHash</strong> calculado e as <strong>legendas locais</strong> detectadas na pasta. Se algum filme raro não for reconhecido automaticamente, clique em <em>Editar IMDb</em>.
+			</p>
+			<div id="libraryList"></div>
+		</section>
+	</div>
+
+	<!-- Folder Browser Modal -->
+	<div id="browserModal" class="modal-backdrop">
+		<div class="modal">
+			<div class="modal-header">
+				<strong>📂 Selecionar Pasta do PC</strong>
+				<button class="btn-sm" onclick="closeBrowser()">✕ Fechar</button>
+			</div>
+			<div class="modal-body">
+				<div id="browserShortcuts" class="shortcuts"></div>
+				<div class="browser-path">
+					<button id="browserUpBtn" class="btn-sm" onclick="browseParent()">⬆ Voltar</button>
+					<span id="browserCurrentPath" style="flex: 1;"></span>
+					<span id="browserStats" class="badge badge-info"></span>
+				</div>
+				<div id="browserEntries" class="dir-list"></div>
+			</div>
+			<div class="modal-footer">
+				<span class="hint" style="margin: 0;">Navegue até a pasta desejada e clique no botão ao lado.</span>
+				<button id="selectCurrentDirBtn" class="btn-primary" onclick="selectBrowsedFolder()">✅ Escolher esta pasta</button>
+			</div>
+		</div>
+	</div>
+
+	<!-- IMDb Override Modal -->
+	<div id="overrideModal" class="modal-backdrop">
+		<div class="modal" style="max-width: 520px;">
+			<div class="modal-header">
+				<strong>🎯 Vincular IMDb ID Manualmente</strong>
+				<button class="btn-sm" onclick="closeOverrideModal()">✕ Fechar</button>
+			</div>
+			<div class="modal-body">
+				<div id="overrideFileName" class="item-meta" style="margin-bottom: 10px;"></div>
+				<p class="hint" style="margin-top: 0;">
+					Vincular um IMDb ID (ex: <code>tt0063350</code> para <em>Night of the Living Dead</em>) faz o filme aparecer em <strong>Local Movies</strong>/<strong>Local Series</strong> e permite que o Stremio busque legendas online no OpenSubtitles v3 automaticamente.
+				</p>
+				<div class="form-grid">
+					<div class="field">
+						<label for="overrideImdbInput">IMDb ID (ex: tt0063350)</label>
+						<input id="overrideImdbInput" type="text" placeholder="tt0063350" />
+					</div>
+					<div class="field">
+						<label for="overrideTypeSelect">Tipo</label>
+						<select id="overrideTypeSelect" onchange="toggleSeriesFields()">
+							<option value="movie">Filme (movie)</option>
+							<option value="series">Série (series)</option>
+						</select>
+					</div>
+					<div class="field" id="overrideSeasonWrap" style="display:none;">
+						<label for="overrideSeasonInput">Temporada</label>
+						<input id="overrideSeasonInput" type="number" min="1" placeholder="1" />
+					</div>
+					<div class="field" id="overrideEpisodeWrap" style="display:none;">
+						<label for="overrideEpisodeInput">Episódio</label>
+						<input id="overrideEpisodeInput" type="number" min="1" placeholder="1" />
+					</div>
+				</div>
+			</div>
+			<div class="modal-footer">
+				<button class="btn-danger" onclick="clearOverride()">Remover vínculo manual</button>
+				<button class="btn-primary" onclick="saveOverride()">💾 Salvar IMDb ID</button>
+			</div>
+		</div>
+	</div>
+
+	<div id="toast" class="toast"></div>
+
+	<script>
+		let currentConfig = null;
+		let currentLibrary = { summary: {}, items: [] };
+		let browserState = { currentPath: '', parent: null, platform: '' };
+		let editingFilePath = null;
+
+		function esc(str) {
+			return String(str == null ? '' : str)
+				.replace(/&/g, '&amp;')
+				.replace(/</g, '&lt;')
+				.replace(/>/g, '&gt;')
+				.replace(/"/g, '&quot;')
+				.replace(/'/g, '&#39;');
+		}
+
+		function formatBytes(bytes) {
+			if (!bytes || bytes <= 0) return '0 B';
+			const units = ['B', 'KB', 'MB', 'GB', 'TB'];
+			let v = bytes, i = 0;
+			while (v >= 1024 && i < units.length - 1) { v /= 1024; i++; }
+			return v.toFixed(i === 0 ? 0 : 2) + ' ' + units[i];
+		}
+
+		let toastTimer = null;
+		function showToast(msg, isError) {
+			const el = document.getElementById('toast');
+			el.textContent = msg;
+			el.className = 'toast show' + (isError ? ' error' : '');
+			clearTimeout(toastTimer);
+			toastTimer = setTimeout(() => { el.className = 'toast'; }, 3600);
+		}
+
+		async function api(url, opts) {
+			const resp = await fetch(url, Object.assign({
+				headers: { 'Content-Type': 'application/json' },
+			}, opts));
+			const data = await resp.json().catch(() => ({}));
+			if (!resp.ok) throw new Error(data.error || ('Erro HTTP ' + resp.status));
+			return data;
+		}
+
+		function renderConfig(cfg) {
+			currentConfig = cfg;
+			document.getElementById('recursiveCheckbox').checked = cfg.recursive !== false;
+			document.getElementById('intervalInput').value = cfg.rescanIntervalSeconds || 60;
+			document.getElementById('manifestUrlInput').value = cfg.manifestUrl;
+			document.getElementById('installBtn').href = cfg.stremioInstallUrl;
+
+			const listEl = document.getElementById('folderList');
+			if (!cfg.folders || !cfg.folders.length) {
+				listEl.innerHTML = '<div class="empty">Nenhuma pasta escolhida ainda. Clique em <strong>📂 Explorar pastas do PC</strong> ou cole o caminho abaixo para começar.</div>';
+			} else {
+				listEl.innerHTML = cfg.folders.map(f => {
+					const badge = f.exists && f.readable
+						? '<span class="badge badge-ok">✓ Acessível</span>'
+						: '<span class="badge badge-err">⚠ Não encontrada / sem permissão</span>';
+					return `
+						<div class="folder-item">
+							<div>
+								<div class="folder-path">${esc(f.path)}</div>
+								<div style="margin-top: 6px;">${badge}</div>
+							</div>
+							<button class="btn-danger btn-sm" onclick="removeFolder(${JSON.stringify(f.path).replace(/"/g, '&quot;')})">🗑 Remover</button>
+						</div>
+					`;
+				}).join('');
+			}
+			updateStatusBar(cfg.summary);
+		}
+
+		function updateStatusBar(summary) {
+			if (!summary) return;
+			const parts = [
+				`${summary.totalVideos || 0} vídeos`,
+				`${summary.totalSubtitles || 0} legendas locais`,
+			];
+			document.getElementById('statusText').textContent = summary.isScanning
+				? 'Escaneando pastas...'
+				: parts.join(' · ');
+		}
+
+		function renderLibrary() {
+			const listEl = document.getElementById('libraryList');
+			const filter = (document.getElementById('filterInput').value || '').trim().toLowerCase();
+			const items = (currentLibrary.items || []).filter(item => {
+				if (!filter) return true;
+				return (
+					(item.name || '').toLowerCase().includes(filter) ||
+					(item.parsedName || '').toLowerCase().includes(filter) ||
+					(item.imdbId || '').toLowerCase().includes(filter) ||
+					(item.path || '').toLowerCase().includes(filter)
+				);
+			});
+
+			if (!items.length) {
+				listEl.innerHTML = '<div class="empty">Nenhum vídeo encontrado nas pastas configuradas.</div>';
+				return;
+			}
+
+			listEl.innerHTML = items.map(item => {
+				const imdbBadge = item.imdbId
+					? `<span class="badge badge-ok">IMDb: ${esc(item.imdbId)} (${esc(item.type)}${item.season && item.episode ? ` S${String(item.season).padStart(2,'0')}E${String(item.episode).padStart(2,'0')}` : ''}) · OpenSubtitles ✓</span>`
+					: `<span class="badge badge-warn">Sem IMDb ID (aparece em Local Files)</span>`;
+				const hashBadge = item.videoHash
+					? `<span class="badge badge-info">OSHash: ${esc(item.videoHash)}</span>`
+					: `<span class="badge badge-warn">Arquivo &lt; 64KB (sem OSHash)</span>`;
+				const subCount = (item.subtitles || []).length;
+				const subBadge = subCount > 0
+					? `<span class="badge badge-ok">💬 ${subCount} ${subCount === 1 ? 'legenda local' : 'legendas locais'}</span>`
+					: `<span class="badge badge-info">Sem .srt/.vtt local</span>`;
+
+				const subsHtml = subCount > 0
+					? `<div class="subs-list">${item.subtitles.map(s => `<span class="sub-chip">${esc(s.label)} (${esc(s.lang)})</span>`).join('')}</div>`
+					: '';
+
+				const itemPayload = encodeURIComponent(JSON.stringify({
+					path: item.path,
+					imdbId: item.imdbId || '',
+					type: item.type || 'movie',
+					season: item.season || '',
+					episode: item.episode || '',
+				}));
+
+				return `
+					<div class="library-item">
+						<div class="library-top">
+							<div>
+								<div class="item-title">${esc(item.parsedName || item.name)}${item.year ? ` (${esc(item.year)})` : ''}</div>
+								<div class="item-meta">${esc(item.path)} · ${formatBytes(item.length)}</div>
+							</div>
+							<button class="btn-sm" onclick="openOverrideModal('${itemPayload}')">🎯 Editar IMDb</button>
+						</div>
+						<div class="badges-row">
+							${imdbBadge}
+							${hashBadge}
+							${subBadge}
+						</div>
+						${subsHtml}
+					</div>
+				`;
+			}).join('');
+		}
+
+		async function loadAll() {
+			try {
+				const [cfg, lib] = await Promise.all([api('/api/config'), api('/api/library')]);
+				renderConfig(cfg);
+				currentLibrary = lib;
+				updateStatusBar(lib.summary);
+				renderLibrary();
+			} catch (err) {
+				showToast(err.message, true);
+			}
+		}
+
+		async function addManualFolder() {
+			const input = document.getElementById('manualFolderInput');
+			const val = input.value.trim();
+			if (!val) return showToast('Digite ou selecione o caminho de uma pasta.', true);
+			try {
+				const cfg = await api('/api/folders/add', { method: 'POST', body: JSON.stringify({ path: val }) });
+				input.value = '';
+				renderConfig(cfg);
+				currentLibrary = await api('/api/library');
+				renderLibrary();
+				showToast('Pasta adicionada e escaneada com sucesso!');
+			} catch (err) {
+				showToast(err.message, true);
+			}
+		}
+
+		async function removeFolder(folderPath) {
+			try {
+				const cfg = await api('/api/folders/remove', { method: 'POST', body: JSON.stringify({ path: folderPath }) });
+				renderConfig(cfg);
+				currentLibrary = await api('/api/library');
+				renderLibrary();
+				showToast('Pasta removida.');
+			} catch (err) {
+				showToast(err.message, true);
+			}
+		}
+
+		async function saveSettings() {
+			try {
+				const recursive = document.getElementById('recursiveCheckbox').checked;
+				const rescanIntervalSeconds = Number(document.getElementById('intervalInput').value) || 60;
+				const cfg = await api('/api/config', {
+					method: 'POST',
+					body: JSON.stringify({ recursive, rescanIntervalSeconds }),
+				});
+				renderConfig(cfg);
+				currentLibrary = await api('/api/library');
+				renderLibrary();
+				showToast('Configurações salvas!');
+			} catch (err) {
+				showToast(err.message, true);
+			}
+		}
+
+		async function triggerRescan() {
+			const btn = document.getElementById('rescanBtn');
+			btn.disabled = true;
+			try {
+				currentLibrary = await api('/api/rescan', { method: 'POST' });
+				updateStatusBar(currentLibrary.summary);
+				renderLibrary();
+				showToast(`Scan concluído: ${currentLibrary.summary.totalVideos} vídeos e ${currentLibrary.summary.totalSubtitles} legendas.`);
+			} catch (err) {
+				showToast(err.message, true);
+			} finally {
+				btn.disabled = false;
+			}
+		}
+
+		function copyManifestUrl() {
+			const val = document.getElementById('manifestUrlInput').value;
+			if (navigator.clipboard && navigator.clipboard.writeText) {
+				navigator.clipboard.writeText(val).then(() => showToast('URL do manifest copiada!'));
+			} else {
+				document.getElementById('manifestUrlInput').select();
+				document.execCommand('copy');
+				showToast('URL do manifest copiada!');
+			}
+		}
+
+		// --- Folder Browser Modal ---
+		async function openBrowser(startPath) {
+			document.getElementById('browserModal').classList.add('open');
+			await loadBrowser(startPath || '');
+		}
+
+		function closeBrowser() {
+			document.getElementById('browserModal').classList.remove('open');
+		}
+
+		async function loadBrowser(targetPath) {
+			const entriesEl = document.getElementById('browserEntries');
+			entriesEl.innerHTML = '<div class="empty">Carregando pastas...</div>';
+			try {
+				const data = await api('/api/browse?path=' + encodeURIComponent(targetPath || ''));
+				browserState = data;
+
+				const shortcutsEl = document.getElementById('browserShortcuts');
+				const driveShortcut = data.platform === 'win32'
+					? `<button class="btn-sm" onclick="loadBrowser('')">💽 Discos (C:, D:...)</button>`
+					: '';
+				shortcutsEl.innerHTML = driveShortcut + (data.shortcuts || []).map(s =>
+					`<button class="btn-sm" onclick="loadBrowser(${JSON.stringify(s.path).replace(/"/g, '&quot;')})">📌 ${esc(s.name)}</button>`
+				).join('');
+
+				document.getElementById('browserCurrentPath').textContent = data.currentPath || 'Unidades de Disco (Meu Computador)';
+				document.getElementById('browserUpBtn').disabled = data.parent === null;
+				document.getElementById('selectCurrentDirBtn').disabled = !data.currentPath;
+
+				const statsEl = document.getElementById('browserStats');
+				if (data.currentPath) {
+					statsEl.style.display = '';
+					statsEl.textContent = `${data.stats.videos} vídeos · ${data.stats.subtitles} legendas`;
+				} else {
+					statsEl.style.display = 'none';
+				}
+
+				if (!data.entries || !data.entries.length) {
+					entriesEl.innerHTML = '<div class="empty">Nenhuma subpasta aqui. Se seus vídeos estão nesta pasta, clique em <strong>Escolher esta pasta</strong> abaixo.</div>';
+				} else {
+					entriesEl.innerHTML = data.entries.map(e => `
+						<button class="dir-entry" onclick="loadBrowser(${JSON.stringify(e.path).replace(/"/g, '&quot;')})">
+							<span>${e.isDrive ? '💽' : '📁'}</span>
+							<span>${esc(e.name)}</span>
+						</button>
+					`).join('');
+				}
+			} catch (err) {
+				entriesEl.innerHTML = `<div class="empty">${esc(err.message)}</div>`;
+			}
+		}
+
+		function browseParent() {
+			if (browserState.parent !== null) {
+				loadBrowser(browserState.parent);
+			}
+		}
+
+		async function selectBrowsedFolder() {
+			if (!browserState.currentPath) return;
+			try {
+				const cfg = await api('/api/folders/add', {
+					method: 'POST',
+					body: JSON.stringify({ path: browserState.currentPath }),
+				});
+				closeBrowser();
+				renderConfig(cfg);
+				currentLibrary = await api('/api/library');
+				renderLibrary();
+				showToast('Pasta adicionada com sucesso!');
+			} catch (err) {
+				showToast(err.message, true);
+			}
+		}
+
+		// --- IMDb Override Modal ---
+		function openOverrideModal(encoded) {
+			const data = JSON.parse(decodeURIComponent(encoded));
+			editingFilePath = data.path;
+			document.getElementById('overrideFileName').textContent = data.path;
+			document.getElementById('overrideImdbInput').value = data.imdbId || '';
+			document.getElementById('overrideTypeSelect').value = data.type === 'series' ? 'series' : 'movie';
+			document.getElementById('overrideSeasonInput').value = data.season || '';
+			document.getElementById('overrideEpisodeInput').value = data.episode || '';
+			toggleSeriesFields();
+			document.getElementById('overrideModal').classList.add('open');
+		}
+
+		function closeOverrideModal() {
+			document.getElementById('overrideModal').classList.remove('open');
+			editingFilePath = null;
+		}
+
+		function toggleSeriesFields() {
+			const isSeries = document.getElementById('overrideTypeSelect').value === 'series';
+			document.getElementById('overrideSeasonWrap').style.display = isSeries ? '' : 'none';
+			document.getElementById('overrideEpisodeWrap').style.display = isSeries ? '' : 'none';
+		}
+
+		async function saveOverride() {
+			if (!editingFilePath) return;
+			const imdbId = document.getElementById('overrideImdbInput').value.trim();
+			const type = document.getElementById('overrideTypeSelect').value;
+			const season = document.getElementById('overrideSeasonInput').value;
+			const episode = document.getElementById('overrideEpisodeInput').value;
+			if (!imdbId) return showToast('Informe um IMDb ID (ex: tt0063350).', true);
+			try {
+				currentLibrary = await api('/api/override', {
+					method: 'POST',
+					body: JSON.stringify({
+						filePath: editingFilePath,
+						imdbId,
+						type,
+						season: season ? Number(season) : undefined,
+						episode: episode ? Number(episode) : undefined,
+					}),
+				});
+				closeOverrideModal();
+				updateStatusBar(currentLibrary.summary);
+				renderLibrary();
+				showToast('IMDb ID salvo e biblioteca atualizada!');
+			} catch (err) {
+				showToast(err.message, true);
+			}
+		}
+
+		async function clearOverride() {
+			if (!editingFilePath) return;
+			try {
+				currentLibrary = await api('/api/override', {
+					method: 'POST',
+					body: JSON.stringify({ filePath: editingFilePath, imdbId: null }),
+				});
+				closeOverrideModal();
+				updateStatusBar(currentLibrary.summary);
+				renderLibrary();
+				showToast('Vínculo manual removido.');
+			} catch (err) {
+				showToast(err.message, true);
+			}
+		}
+
+		loadAll();
+	</script>
+</body>
+</html>

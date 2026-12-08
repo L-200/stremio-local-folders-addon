@@ -1,110 +1,108 @@
-const addonSDK = require('stremio-addon-sdk')
-const fs = require('fs')
-
-// Variables
-let engineUrl = 'http://127.0.0.1:11470'
-
-// Internal modules
-const manifest = require('./lib/manifest')
-const manifestNoCatalogs = require('./lib/manifestNoCatalogs')
+const { addonBuilder } = require('stremio-addon-sdk')
+const consts = require('./lib/consts')
+const { createManifest } = require('./lib/manifest')
+const { ConfigManager } = require('./lib/config')
+const { LibraryScanner } = require('./lib/scanner')
 const catalogHandler = require('./lib/catalogHandler')
 const metaHandler = require('./lib/metaHandler')
 const streamHandler = require('./lib/streamHandler')
-const Storage = require('./lib/storage')
-const findFiles = require('./lib/findFiles')
-const indexer = require('./lib/indexer')
-const mapEntryToMeta = require('./lib/mapEntryToMeta')
+const subtitlesHandler = require('./lib/subtitlesHandler')
+const { createServer } = require('./lib/server')
 
-const MAX_INDEXED = 10000
+function createLocalFoldersAddon(options = {}) {
+	const host = options.host || '127.0.0.1'
+	let port = options.port !== undefined ? Number(options.port) : consts.DEFAULT_PORT
+	let engineUrl = options.engineUrl || 'http://127.0.0.1:11470'
+	let baseUrl = options.baseUrl || `http://${host}:${port}`
 
-// Initiate the storage
-const storage = new Storage({
-	validateRecord: function(index, entry) {
-		fs.accessSync(index, fs.constants.R_OK)
-	},
-	entryIndexes: ['itemId'],
-})
-const metaStorage = new Storage()
+	const configManager = options.configManager || new ConfigManager(
+		options.configPath,
+		options.folders || []
+	)
 
-// Define the addon
-function addon(options) {
-	options = options || {}
-	const addonBuilder = new addonSDK(options.disableCatalogSupport ? manifestNoCatalogs : manifest)
-
-	addonBuilder.defineCatalogHandler(function(args, cb) {
-		catalogHandler(storage, metaStorage, args, cb)
+	const scanner = options.scanner || new LibraryScanner(configManager, {
+		enableOnlineLookup: options.enableOnlineLookup !== false,
+		watch: options.watch !== false,
+		debounceMs: options.debounceMs,
+		fetchFn: options.fetchFn,
+		nameToImdbFn: options.nameToImdbFn,
 	})
 
-	addonBuilder.defineMetaHandler(function(args, cb) {
-		metaHandler(storage, metaStorage, engineUrl, args, cb)
+	const manifest = createManifest({
+		disableCatalogSupport: Boolean(options.disableCatalogSupport),
 	})
 
-	addonBuilder.defineStreamHandler(function(args, cb) {
-		streamHandler(storage, args, cb)
-	})
-	return addonBuilder;
-}
+	const builder = new addonBuilder(manifest)
 
-// Exported methods
-function setEngineUrl(url) {
-	engineUrl = url
-}
-
-function logError(err) {
-	console.log('Error:', err);
-}
-
-function startIndexing(fPath) {
-	// NOTE: storage.load just loads existing records from the fs
-	// we don't need to wait for it in order to use the storage, so we don't wait for it
-	// to start the add-on and we don't consider it fatal if it fails
-	Promise.all([
-		metaStorage.load(fPath+'Meta').catch(logError),
-		storage.load(fPath).catch(logError)
-	])
-	.then(function(err) {
-		// Start indexing
-		findFiles().on('file', onDiscoveredFile)
-	})
-}
-
-// Internal methods
-function onDiscoveredFile(fPath) {
-	// Storage: contains a hash map by filePath and another one by itemId; both point to entry objects
-	// Indexing: turns a filePath into an entry { id, filePath, itemId, files, ih }
-
-	if (storage.indexes.primaryKey.has(fPath)) {
-		return
+	if (!options.disableCatalogSupport) {
+		builder.defineCatalogHandler(args => catalogHandler(scanner, args))
 	}
+	builder.defineMetaHandler(args => metaHandler(scanner, () => baseUrl, () => engineUrl, args))
+	builder.defineStreamHandler(args => streamHandler(scanner, () => baseUrl, args))
+	builder.defineSubtitlesHandler(args => subtitlesHandler(scanner, () => baseUrl, args))
 
-	if (storage.indexes.primaryKey.size >= MAX_INDEXED) {
-		return
-	}
+	const addonInterface = builder.getInterface()
+	const app = createServer({
+		addonInterface,
+		configManager,
+		scanner,
+		getBaseUrl: () => baseUrl,
+	})
 
-	indexer.indexFile(fPath, function(err, entry) {
-		if (err) {
-			indexLog(fPath, 'indexing error: '+(err.message || err))
-			return
-		}
+	let httpServer = null
 
-		if (entry) {
-			storage.saveEntry(fPath, entry, function(err) {
-				if (err) console.log(err)
-				else if(entry.itemId) indexLog(fPath, 'is now indexed: '+entry.itemId)
+	async function start(listenPort = port, listenHost = host) {
+		await configManager.load()
+		await scanner.start()
+
+		await new Promise((resolve, reject) => {
+			httpServer = app.listen(listenPort, listenHost, () => {
+				const addr = httpServer.address()
+				if (addr && typeof addr === 'object') {
+					port = addr.port
+					if (!options.baseUrl) {
+						baseUrl = `http://${listenHost}:${port}`
+					}
+				}
+				resolve()
 			})
-			if(entry.files && entry.files.length > 0 && entry.itemId) {
-				mapEntryToMeta(entry)
-				.then(function(meta) {
-					metaStorage.saveEntry(meta.id, meta, function() {});
-				})
-				.catch(()=>{})
-			}
+			httpServer.on('error', reject)
+		})
+
+		return {
+			port,
+			host: listenHost,
+			baseUrl,
+			manifestUrl: `${baseUrl}/manifest.json`,
+			configureUrl: `${baseUrl}/configure`,
+			server: httpServer,
 		}
-	})
+	}
+
+	async function stop() {
+		scanner.stop()
+		if (httpServer) {
+			await new Promise(resolve => httpServer.close(() => resolve()))
+			httpServer = null
+		}
+	}
+
+	function setEngineUrl(url) {
+		engineUrl = url
+	}
+
+	return {
+		app,
+		addonInterface,
+		configManager,
+		scanner,
+		start,
+		stop,
+		setEngineUrl,
+		getBaseUrl: () => baseUrl,
+	}
 }
 
-function indexLog(fPath, status) {
-	console.log('-> '+fPath+': '+status)
+module.exports = {
+	createLocalFoldersAddon,
 }
-
-module.exports = { addon, setEngineUrl, startIndexing }

@@ -1,2 +1,6 @@
 require('./storage')
+require('./oshash')
+require('./subtitles')
+require('./config')
+require('./scanner')
 require('./addon')
