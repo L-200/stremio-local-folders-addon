@@ -1,6 +1,8 @@
 #!/usr/bin/env node
 
 const { spawn } = require('child_process')
+const fs = require('fs')
+const http = require('http')
 const path = require('path')
 const consts = require('../lib/consts')
 const { createLocalFoldersAddon } = require('..')
@@ -10,6 +12,7 @@ function parseArgs(argv) {
 		port: Number(process.env.PORT) || consts.DEFAULT_PORT,
 		host: process.env.HOST || '127.0.0.1',
 		configPath: process.env.CONFIG_PATH || path.join(__dirname, '..', 'config.json'),
+		logPath: process.env.LOG_PATH || null,
 		folders: [],
 		open: false,
 		watch: true,
@@ -31,6 +34,8 @@ function parseArgs(argv) {
 			opts.folders.push(argv[++i])
 		} else if ((arg === '--config' || arg === '-c') && argv[i + 1]) {
 			opts.configPath = argv[++i]
+		} else if ((arg === '--log' || arg === '-l') && argv[i + 1]) {
+			opts.logPath = argv[++i]
 		} else if (arg === '--open') {
 			opts.open = true
 		} else if (arg === '--no-watch') {
@@ -46,6 +51,7 @@ Opções:
   -p, --port <numero>     Porta HTTP local (padrão: ${consts.DEFAULT_PORT} ou env PORT)
   -d, --dir <caminho>     Pasta de filmes/legendas (pode repetir várias vezes ou usar env MEDIA_DIRS)
   -c, --config <arquivo>  Caminho do config.json (padrão: ./config.json ou env CONFIG_PATH)
+  -l, --log <arquivo>     Grava logs em arquivo (usado no modo silencioso em segundo plano)
       --open              Abre a página de configuração (/configure) no navegador
       --no-watch          Desativa monitoramento automático de arquivos
   -h, --help              Mostra esta ajuda
@@ -55,6 +61,24 @@ Opções:
 	}
 
 	return opts
+}
+
+function setupLogFile(logPath) {
+	if (!logPath) return
+	const resolved = path.resolve(logPath)
+	fs.mkdirSync(path.dirname(resolved), { recursive: true })
+	const logStream = fs.createWriteStream(resolved, { flags: 'a' })
+	const origLog = console.log.bind(console)
+	const origErr = console.error.bind(console)
+	const fmt = (level, args) => `[${new Date().toISOString()}] [${level}] ${args.map(a => (a instanceof Error ? a.stack || a.message : String(a))).join(' ')}\n`
+	console.log = (...args) => {
+		logStream.write(fmt('INFO', args))
+		origLog(...args)
+	}
+	console.error = (...args) => {
+		logStream.write(fmt('ERROR', args))
+		origErr(...args)
+	}
 }
 
 function openBrowser(url) {
@@ -69,17 +93,66 @@ function openBrowser(url) {
 	} catch (_) {}
 }
 
+function checkAlreadyRunning(host, port) {
+	return new Promise(resolve => {
+		const req = http.get({ host, port, path: '/api/health', timeout: 1500 }, res => {
+			let body = ''
+			res.on('data', chunk => { body += chunk })
+			res.on('end', () => {
+				try {
+					const json = JSON.parse(body)
+					resolve(Boolean(json && json.ok && json.addonId === consts.ADDON_ID))
+				} catch (_) {
+					resolve(false)
+				}
+			})
+		})
+		req.on('error', () => resolve(false))
+		req.on('timeout', () => { req.destroy(); resolve(false) })
+	})
+}
+
 async function main() {
 	const opts = parseArgs(process.argv.slice(2))
-	const instance = createLocalFoldersAddon({
+	setupLogFile(opts.logPath)
+
+	let closing = false
+	let instance = null
+
+	const shutdown = async () => {
+		if (closing) return
+		closing = true
+		console.log('Encerrando Stremio Local Folders Addon...')
+		if (instance) await instance.stop()
+		process.exit(0)
+	}
+
+	instance = createLocalFoldersAddon({
 		port: opts.port,
 		host: opts.host,
 		configPath: opts.configPath,
 		folders: opts.folders,
 		watch: opts.watch,
+		logRequests: true,
+		onShutdown: shutdown,
 	})
 
-	const info = await instance.start()
+	let info
+	try {
+		info = await instance.start()
+	} catch (err) {
+		if (err && err.code === 'EADDRINUSE') {
+			const isSelf = await checkAlreadyRunning(opts.host, opts.port)
+			if (isSelf) {
+				const url = `http://${opts.host}:${opts.port}/configure`
+				console.log(`Stremio Local Folders já está rodando em segundo plano em ${url}`)
+				if (opts.open) openBrowser(url)
+				process.exit(0)
+			}
+		}
+		throw err
+	}
+
 	const cfg = instance.configManager.get()
 	const summary = instance.scanner.getSummary()
 
@@ -97,15 +170,6 @@ async function main() {
 
 	if (opts.open) {
 		openBrowser(info.configureUrl)
-	}
-
-	let closing = false
-	const shutdown = async () => {
-		if (closing) return
-		closing = true
-		console.log('\nEncerrando Stremio Local Folders Addon...')
-		await instance.stop()
-		process.exit(0)
 	}
 
 	process.on('SIGINT', shutdown)

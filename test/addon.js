@@ -151,10 +151,33 @@ tape('addon HTTP integration: custom folders, catalogs, streams, Range 206, subt
 		const cfgResp = await fetchFn(`${base}/api/config`)
 		t.equal(cfgResp.headers.get('access-control-allow-private-network'), 'true', 'sets Private Network Access CORS header')
 		const cfgData = await cfgResp.json()
+		t.equal(cfgData.stremioInstallUrl, null, 'does not emit broken stremio:// link for local http:// manifest')
 		t.equal(
-			cfgData.stremioInstallUrl,
-			`stremio:///addons?addon=${encodeURIComponent(`${base}/manifest.json`)}`,
-			'local HTTP stremio install link uses triple-slash route preserving http://'
+			cfgData.stremioWebInstallUrl,
+			`https://web.stremio.com/#/addons?addon=${encodeURIComponent(`${base}/manifest.json`)}`,
+			'provides valid Stremio Web install URL'
+		)
+
+		const healthResp = await fetchFn(`${base}/api/health`)
+		t.equal(healthResp.status, 200, '/api/health returns 200')
+		const healthData = await healthResp.json()
+		t.equal(healthData.ok, true, '/api/health reports ok=true')
+		t.equal(healthData.addonId, 'org.stremio.local.folders', '/api/health reports addonId')
+
+		const preflightResp = await fetchFn(`${base}/catalog/movie/local-movies.json`, {
+			method: 'OPTIONS',
+			headers: {
+				Origin: 'https://web.stremio.com',
+				'Access-Control-Request-Method': 'GET',
+				'Access-Control-Request-Headers': 'X-Custom-Header, Cache-Control',
+				'Access-Control-Request-Private-Network': 'true',
+			},
+		})
+		t.equal(preflightResp.status, 204, 'OPTIONS preflight returns 204')
+		t.equal(
+			preflightResp.headers.get('access-control-allow-headers'),
+			'X-Custom-Header, Cache-Control',
+			'reflects requested CORS headers dynamically'
 		)
 
 		const addResp = await fetchFn(`${base}/api/folders/add`, {

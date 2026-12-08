@@ -20,7 +20,9 @@ if not exist "node_modules" (
     )
 )
 
-echo Iniciando Stremio Local Folders Addon...
-echo Abrindo pagina de configuracao em http://127.0.0.1:1222/configure
+echo Iniciando Stremio Local Folders Addon (modo terminal com logs ao vivo)...
+echo Dica: para rodar silenciosamente em segundo plano ao ligar o Windows,
+echo       execute install-autostart-windows.bat uma unica vez!
+echo.
 node bin/addon.js --open
 pause

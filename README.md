@@ -17,25 +17,24 @@ Addon local para **Stremio Desktop** (Windows 11, Linux e macOS) que permite esc
 ### 1. Pré-requisito
 Tenha o **Node.js 18 ou superior** instalado (recomendado Node.js LTS em [nodejs.org](https://nodejs.org/)).
 
-### 2. Iniciar o plugin
-- **Jeito mais fácil (Windows 11):** dê um clique duplo em **`start-windows.bat`**. Ele instala as dependências na primeira execução, inicia o servidor local e abre a página de configuração no navegador automaticamente.
-- **Ou pelo terminal (PowerShell / CMD):**
-  ```powershell
-  npm install
-  npm start
-  ```
+### 2. Iniciar o plugin (e deixar rodando automaticamente no Windows 11)
+Como o Stremio precisa conversar com um servidor local para ler pastas fora de `Downloads`/`Videos`, o ideal é deixá-lo rodando silenciosamente em segundo plano:
 
-### 3. Escolher sua(s) pasta(s)
+- **Recomendado (inicia automaticamente com o Windows 11, sem janela preta e sem precisar de Admin):**
+  Dê um clique duplo em **`install-autostart-windows.bat`** uma única vez. Ele instala as dependências, registra o inicializador silencioso (`start-background-windows.vbs`) na pasta *Inicializar* do seu usuário, inicia o serviço em segundo plano e abre `http://127.0.0.1:1222/configure`.
+  - Para desativar/parar quando quiser: execute **`uninstall-autostart-windows.bat`**.
+- **Modo manual com terminal (para ver logs ao vivo):** dê um clique duplo em **`start-windows.bat`** (ou rode `npm install && npm start` no PowerShell/CMD).
+
+### 3. Escolher sua(s) pasta(s) e instalar no Stremio Desktop
 Abra no navegador:
 ```
 http://127.0.0.1:1222/configure
 ```
 1. Clique em **Explorar pastas do PC** (ou cole o caminho diretamente, ex.: `D:\Filmes`) e selecione as pastas onde seus filmes, séries e legendas ficam salvos.
-2. Clique em **Instalar no Stremio** — ou abra o Stremio Desktop → **Addons** → **+ Add Addon** e cole:
-   ```
-   http://127.0.0.1:1222/manifest.json
-   ```
+2. Clique em **📋 Copiar URL do Manifest** (`http://127.0.0.1:1222/manifest.json`), abra o **Stremio Desktop → Addons → + Add Addon**, cole com `Ctrl+V` e clique em **Install**.
 3. Você só precisa instalar o addon **uma única vez**. Sempre que quiser trocar ou adicionar pastas, basta abrir `http://127.0.0.1:1222/configure` (ou clicar no ícone de engrenagem **Configurar** no addon dentro do Stremio).
+
+> **Por que instalar o autostart resolve o `Env: Failed to fetch` na tela inicial?** O Stremio carrega os catálogos da tela inicial (Home) assim que abre. Com o `install-autostart-windows.bat`, o servidor local já está sempre no ar antes de você abrir o Stremio, evitando erros em cache na tela inicial.
 
 ### 4. Baixar e assistir filmes com legendas
 1. Baixe o torrent do filme (ex.: um filme em domínio público como *Night of the Living Dead (1968)*) na pasta configurada usando seu cliente torrent (qBittorrent, Transmission, etc.).

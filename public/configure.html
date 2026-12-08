@@ -417,12 +417,15 @@
 				Instale o addon <strong>uma única vez</strong> no Stremio. Sempre que você adicionar ou trocar pastas acima, o Stremio passa a enxergar as mudanças automaticamente sem precisar reinstalar.
 			</p>
 			<div class="row">
-				<a id="installBtn" class="btn btn-primary" href="#">⚡ Instalar no Stremio</a>
 				<input id="manifestUrlInput" class="grow" type="text" readonly />
-				<button onclick="copyManifestUrl()">📋 Copiar URL</button>
+				<button class="btn-primary" onclick="copyManifestUrl()">📋 Copiar URL do Manifest</button>
+				<a id="installBtn" class="btn" href="#" target="_blank" rel="noopener">🌐 Abrir no Stremio Web</a>
 			</div>
-			<p class="hint" style="margin-top: 10px; margin-bottom: 0;">
-				Dica: no Stremio Desktop, você também pode ir em <strong>Addons → + Add Addon</strong> e colar a URL acima. Os filmes reconhecidos aparecerão em <strong>Local Movies</strong> / <strong>Local Series</strong> (com suporte completo ao OpenSubtitles v3) e também ao pesquisar o filme na barra do Stremio.
+			<p class="hint" style="margin-top: 12px; margin-bottom: 6px;">
+				<strong>No Stremio Desktop (Windows 11):</strong> clique em <strong>📋 Copiar URL do Manifest</strong> acima → abra o Stremio → vá em <strong>Addons</strong> → clique em <strong>+ Add Addon</strong> → cole a URL (<code>Ctrl+V</code>) e clique em <strong>Install</strong>.
+			</p>
+			<p class="hint" style="margin-top: 0; margin-bottom: 0;">
+				<strong>Dica para não abrir janela preta:</strong> execute <code>install-autostart-windows.bat</code> uma vez para que o <em>Local Folders</em> inicie silenciosamente em segundo plano junto com o Windows 11 (assim o Stremio sempre carrega a tela inicial sem erro).
 			</p>
 		</section>
 
@@ -550,7 +553,16 @@
 			document.getElementById('recursiveCheckbox').checked = cfg.recursive !== false;
 			document.getElementById('intervalInput').value = cfg.rescanIntervalSeconds || 60;
 			document.getElementById('manifestUrlInput').value = cfg.manifestUrl;
-			document.getElementById('installBtn').href = cfg.stremioInstallUrl;
+			const installBtn = document.getElementById('installBtn');
+			if (cfg.stremioInstallUrl) {
+				installBtn.href = cfg.stremioInstallUrl;
+				installBtn.textContent = '⚡ Instalar no Stremio';
+				installBtn.removeAttribute('target');
+			} else {
+				installBtn.href = cfg.stremioWebInstallUrl || ('https://web.stremio.com/#/addons?addon=' + encodeURIComponent(cfg.manifestUrl));
+				installBtn.textContent = '🌐 Abrir no Stremio Web';
+				installBtn.setAttribute('target', '_blank');
+			}
 
 			const listEl = document.getElementById('folderList');
 			if (!cfg.folders || !cfg.folders.length) {

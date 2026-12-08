@@ -47,6 +47,8 @@ function createLocalFoldersAddon(options = {}) {
 		configManager,
 		scanner,
 		getBaseUrl: () => baseUrl,
+		onShutdown: options.onShutdown,
+		logRequests: Boolean(options.logRequests),
 	})
 
 	let httpServer = null
