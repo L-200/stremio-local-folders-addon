@@ -148,6 +148,15 @@ tape('addon HTTP integration: custom folders, catalogs, streams, Range 206, subt
 		t.equal(uiResp.status, 200, '/configure serves HTML page')
 		t.ok((await uiResp.text()).includes('Local Folders'), '/configure contains UI')
 
+		const cfgResp = await fetchFn(`${base}/api/config`)
+		t.equal(cfgResp.headers.get('access-control-allow-private-network'), 'true', 'sets Private Network Access CORS header')
+		const cfgData = await cfgResp.json()
+		t.equal(
+			cfgData.stremioInstallUrl,
+			`stremio:///addons?addon=${encodeURIComponent(`${base}/manifest.json`)}`,
+			'local HTTP stremio install link uses triple-slash route preserving http://'
+		)
+
 		const addResp = await fetchFn(`${base}/api/folders/add`, {
 			method: 'POST',
 			headers: { 'Content-Type': 'application/json' },
