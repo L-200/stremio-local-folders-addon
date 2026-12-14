@@ -38,12 +38,20 @@ if %errorlevel% neq 0 (
     exit /b 1
 )
 
+echo Verificando se ha uma instancia antiga rodando para reiniciar...
+powershell -NoProfile -ExecutionPolicy Bypass -Command ^
+  "try { Invoke-RestMethod -Method Post -Uri 'http://127.0.0.1:1222/api/shutdown' -TimeoutSec 2 | Out-Null; for ($i=0; $i -lt 20; $i++) { try { Invoke-RestMethod -Uri 'http://127.0.0.1:1222/api/health' -TimeoutSec 1 | Out-Null; Start-Sleep -Milliseconds 150 } catch { break } } } catch {}"
+
 echo Iniciando o Stremio Local Folders em segundo plano...
 start "" wscript.exe "%VBS_TARGET%"
 
 echo Aguardando o servidor local iniciar em http://127.0.0.1:1222 ...
 powershell -NoProfile -ExecutionPolicy Bypass -Command ^
-  "for ($i=0; $i -lt 20; $i++) { try { $r = Invoke-RestMethod -Uri 'http://127.0.0.1:1222/api/health' -TimeoutSec 1; if ($r.ok) { exit 0 } } catch {}; Start-Sleep -Milliseconds 300 }; exit 1"
+  "for ($i=0; $i -lt 30; $i++) { try { $r = Invoke-RestMethod -Uri 'http://127.0.0.1:1222/api/health' -TimeoutSec 1; if ($r.ok) { exit 0 } } catch {}; Start-Sleep -Milliseconds 300 }; exit 1"
+
+if %errorlevel% neq 0 (
+    echo [AVISO] O servidor demorou mais que o esperado para responder. Verifique %~dp0addon.log
+)
 
 echo.
 echo ========================================================================

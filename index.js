@@ -26,6 +26,9 @@ function createLocalFoldersAddon(options = {}) {
 		debounceMs: options.debounceMs,
 		fetchFn: options.fetchFn,
 		nameToImdbFn: options.nameToImdbFn,
+		persistCache: options.persistCache !== false,
+		cachePath: options.cachePath,
+		scanConcurrency: options.scanConcurrency,
 	})
 
 	const manifest = createManifest({
@@ -55,7 +58,13 @@ function createLocalFoldersAddon(options = {}) {
 
 	async function start(listenPort = port, listenHost = host) {
 		await configManager.load()
-		await scanner.start()
+		if (typeof scanner.hydrateFromCache === 'function') {
+			await scanner.hydrateFromCache()
+		}
+
+		if (!options.backgroundInitialScan) {
+			await scanner.start()
+		}
 
 		await new Promise((resolve, reject) => {
 			httpServer = app.listen(listenPort, listenHost, () => {
@@ -70,6 +79,12 @@ function createLocalFoldersAddon(options = {}) {
 			})
 			httpServer.on('error', reject)
 		})
+
+		if (options.backgroundInitialScan) {
+			scanner.start().catch(err => {
+				console.error('[scanner] Erro no scan inicial em segundo plano:', err.message || err)
+			})
+		}
 
 		return {
 			port,
