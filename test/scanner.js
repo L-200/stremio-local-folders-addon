@@ -102,3 +102,65 @@ tape('scanner: fs.watch automatically detects newly added movie and subtitle wit
 	await fs.promises.rm(tmpDir, { recursive: true, force: true })
 	t.end()
 })
+
+tape('scanner: persists disk cache for instant next boot and retries failed offline lookups', async t => {
+	const tmpDir = await fs.promises.mkdtemp(path.join(os.tmpdir(), 'scanner-cache-'))
+	const mediaDir = path.join(tmpDir, 'Midia')
+	await fs.promises.mkdir(mediaDir, { recursive: true })
+
+	const epFile = path.join(mediaDir, 'Mobile Suit Gundam - 11 (BDRip 1440x1080p x265 HEVC FLACx2 2.0x2)[sxales].mkv')
+	await fs.promises.writeFile(epFile, Buffer.alloc(130 * 1024, 0x44))
+
+	let online = false
+	const mockFetch = async url => {
+		if (!online) throw new Error('offline')
+		if (String(url).includes('/meta/')) {
+			return { ok: true, json: async () => ({ meta: { id: 'tt0159172', name: 'Mobile Suit Gundam' } }) }
+		}
+		return {
+			ok: true,
+			json: async () => ({
+				metas: [{ id: 'tt0159172', name: 'Mobile Suit Gundam', releaseInfo: '1979-1980' }],
+			}),
+		}
+	}
+	const mockNti = (params, cb) => {
+		if (!online) return cb(new Error('offline'))
+		return cb(null, null)
+	}
+
+	const cfgPath = path.join(tmpDir, 'config.json')
+	const configManager = new ConfigManager(cfgPath, [mediaDir])
+	await configManager.load()
+
+	// 1. Offline initial scan -> video indexed with _lookupFailed=true
+	const scanner1 = new LibraryScanner(configManager, {
+		enableOnlineLookup: true,
+		watch: false,
+		fetchFn: mockFetch,
+		nameToImdbFn: mockNti,
+	})
+	await scanner1.start()
+	t.equal(scanner1.getSummary().totalVideos, 1, 'indexed video even while offline')
+	t.equal(scanner1.getVideosForImdbRequest('series', 'tt0159172:1:11').length, 0, 'not yet matched while offline')
+
+	// 2. Network returns -> periodic rescan automatically retries failed lookup even though file mtime/size did not change
+	online = true
+	await scanner1.rescan()
+	t.equal(scanner1.getVideosForImdbRequest('series', 'tt0159172:1:11').length, 1, 'automatically resolved after network returned')
+	scanner1.stop()
+
+	// 3. Simulated reboot: new scanner hydrates immediately from library-cache.json without running any scan!
+	const scanner2 = new LibraryScanner(configManager, {
+		enableOnlineLookup: false,
+		watch: false,
+	})
+	const hydrated = await scanner2.hydrateFromCache()
+	t.equal(hydrated, true, 'hydrated from disk cache on simulated reboot')
+	t.equal(scanner2.getSummary().totalVideos, 1, 'cached video available immediately before scan')
+	t.equal(scanner2.getVideosForImdbRequest('series', 'tt0159172:1:11').length, 1, 'cached stream ready immediately at boot')
+	scanner2.stop()
+
+	await fs.promises.rm(tmpDir, { recursive: true, force: true })
+	t.end()
+})

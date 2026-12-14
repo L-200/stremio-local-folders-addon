@@ -224,3 +224,51 @@ tape('addon HTTP integration: custom folders, catalogs, streams, Range 206, subt
 
 	t.end()
 })
+
+tape('addon HTTP startup: backgroundInitialScan opens port immediately and serves cached catalogs on reboot', async t => {
+	const tmpDir = await fs.promises.mkdtemp(path.join(os.tmpdir(), 'addon-bg-'))
+	const mediaDir = path.join(tmpDir, 'Midia')
+	await fs.promises.mkdir(mediaDir, { recursive: true })
+
+	await fs.promises.writeFile(
+		path.join(mediaDir, 'Big.Buck.Bunny.2008.tt1254207.mp4'),
+		Buffer.alloc(130 * 1024, 0x11)
+	)
+
+	const cfgPath = path.join(tmpDir, 'config.json')
+	// First run populates library-cache.json
+	const first = createLocalFoldersAddon({
+		port: 0,
+		configPath: cfgPath,
+		folders: [mediaDir],
+		enableOnlineLookup: false,
+		watch: false,
+	})
+	await first.start()
+	await first.stop()
+
+	// Second run (simulated reboot with backgroundInitialScan: true)
+	const second = createLocalFoldersAddon({
+		port: 0,
+		configPath: cfgPath,
+		folders: [mediaDir],
+		enableOnlineLookup: false,
+		watch: false,
+		backgroundInitialScan: true,
+	})
+	const info = await second.start()
+	try {
+		const health = await (await fetchFn(`${info.baseUrl}/api/health`)).json()
+		t.equal(health.ok, true, 'health responds immediately with backgroundInitialScan')
+		t.equal(health.hydratedFromCache, true, 'reported hydratedFromCache=true on reboot')
+
+		const moviesCat = await (await fetchFn(`${info.baseUrl}/catalog/movie/local-movies.json`)).json()
+		t.equal(moviesCat.metas.length, 1, 'catalog serves cached movie immediately after reboot')
+		t.equal(moviesCat.metas[0].id, 'tt1254207', 'cached movie IMDb ID matches')
+	} finally {
+		await second.stop()
+		await fs.promises.rm(tmpDir, { recursive: true, force: true })
+	}
+
+	t.end()
+})

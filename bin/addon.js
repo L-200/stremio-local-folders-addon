@@ -15,6 +15,7 @@ function parseArgs(argv) {
 		logPath: process.env.LOG_PATH || null,
 		folders: [],
 		open: false,
+		restart: false,
 		watch: true,
 	}
 
@@ -38,6 +39,8 @@ function parseArgs(argv) {
 			opts.logPath = argv[++i]
 		} else if (arg === '--open') {
 			opts.open = true
+		} else if (arg === '--restart' || arg === '-r') {
+			opts.restart = true
 		} else if (arg === '--no-watch') {
 			opts.watch = false
 		} else if (arg === '--help' || arg === '-h') {
@@ -53,6 +56,7 @@ Opções:
   -c, --config <arquivo>  Caminho do config.json (padrão: ./config.json ou env CONFIG_PATH)
   -l, --log <arquivo>     Grava logs em arquivo (usado no modo silencioso em segundo plano)
       --open              Abre a página de configuração (/configure) no navegador
+  -r, --restart           Encerra uma instância anterior na mesma porta antes de iniciar
       --no-watch          Desativa monitoramento automático de arquivos
   -h, --help              Mostra esta ajuda
 `)
@@ -112,9 +116,50 @@ function checkAlreadyRunning(host, port) {
 	})
 }
 
+function requestShutdown(host, port) {
+	return new Promise(resolve => {
+		const req = http.request({ host, port, path: '/api/shutdown', method: 'POST', timeout: 2000 }, res => {
+			res.resume()
+			res.on('end', () => resolve(res.statusCode >= 200 && res.statusCode < 300))
+		})
+		req.on('error', () => resolve(false))
+		req.on('timeout', () => { req.destroy(); resolve(false) })
+		req.end()
+	})
+}
+
+async function waitUntilStopped(host, port, timeoutMs = 5000) {
+	const deadline = Date.now() + timeoutMs
+	while (Date.now() < deadline) {
+		const alive = await checkAlreadyRunning(host, port)
+		if (!alive) return true
+		await new Promise(resolve => setTimeout(resolve, 150))
+	}
+	return false
+}
+
 async function main() {
 	const opts = parseArgs(process.argv.slice(2))
 	setupLogFile(opts.logPath)
+
+	// Fast single-instance check BEFORE starting any scan so startup/restart never wastes time
+	const runningBeforeStart = await checkAlreadyRunning(opts.host, opts.port)
+	if (runningBeforeStart) {
+		const url = `http://${opts.host}:${opts.port}/configure`
+		if (opts.restart) {
+			console.log('Encerrando instância anterior do Stremio Local Folders para reiniciar...')
+			await requestShutdown(opts.host, opts.port)
+			const stopped = await waitUntilStopped(opts.host, opts.port, 5000)
+			if (!stopped) {
+				console.error(`Não foi possível encerrar a instância anterior em http://${opts.host}:${opts.port}`)
+				process.exit(1)
+			}
+		} else {
+			console.log(`Stremio Local Folders já está rodando em segundo plano em ${url}`)
+			if (opts.open) openBrowser(url)
+			process.exit(0)
+		}
+	}
 
 	let closing = false
 	let instance = null
@@ -134,7 +179,12 @@ async function main() {
 		folders: opts.folders,
 		watch: opts.watch,
 		logRequests: true,
+		backgroundInitialScan: true,
 		onShutdown: shutdown,
+	})
+
+	instance.scanner.once('scan', summary => {
+		console.log(`[scanner] Varredura inicial concluída em ${summary.lastScanDurationMs}ms: ${summary.totalVideos} vídeos (${summary.moviesCount} filmes, ${summary.seriesCount} episódios de séries, ${summary.otherCount} outros), ${summary.totalSubtitles} legendas locais`)
 	})
 
 	let info
@@ -155,6 +205,7 @@ async function main() {
 
 	const cfg = instance.configManager.get()
 	const summary = instance.scanner.getSummary()
+	const cacheLabel = instance.scanner.hydratedFromCache ? ' (carregado do cache; atualizando em segundo plano...)' : ' (escaneando em segundo plano...)'
 
 	console.log('')
 	console.log('==============================================================')
@@ -164,7 +215,7 @@ async function main() {
 	console.log(`  Manifest (Stremio):  ${info.manifestUrl}`)
 	console.log(`  Arquivo de config:   ${instance.configManager.configPath}`)
 	console.log(`  Pastas monitoradas:  ${cfg.folders.length ? cfg.folders.join(', ') : '(nenhuma — abra /configure para escolher)'}`)
-	console.log(`  Indexado agora:      ${summary.totalVideos} vídeos, ${summary.totalSubtitles} legendas locais`)
+	console.log(`  Indexado agora:      ${summary.totalVideos} vídeos, ${summary.totalSubtitles} legendas locais${cacheLabel}`)
 	console.log('==============================================================')
 	console.log('')
 

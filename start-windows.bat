@@ -21,8 +21,9 @@ if not exist "node_modules" (
 )
 
 echo Iniciando Stremio Local Folders Addon (modo terminal com logs ao vivo)...
+echo Se ja houver uma instancia em segundo plano, ela sera reiniciada automaticamente.
 echo Dica: para rodar silenciosamente em segundo plano ao ligar o Windows,
 echo       execute install-autostart-windows.bat uma unica vez!
 echo.
-node bin/addon.js --open
+node bin/addon.js --restart --open
 pause
